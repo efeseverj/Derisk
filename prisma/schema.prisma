@@ -1,0 +1,25 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model RiskAnalysis {
+  id               String   @id @default(cuid())
+  name             String   @unique
+  method           String
+  occurrence       Int
+  severity         Int
+  detection        Int
+  rpn              Int
+  occ_term         String
+  sev_term         String
+  det_term         String
+  methodConfigJson String?  // Yöntem-spesifik giriş parametreleri (wO,wS,wD vb.)
+  resultsJson      String?  // Hesap sonuçlarını JSON olarak sakla
+  computed         Boolean  @default(false)
+  createdAt        DateTime @default(now())
+}

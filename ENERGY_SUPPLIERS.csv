@@ -1,0 +1,10 @@
+Tedarikçi ID,Tedarikçi Adı,Gecikme Oranı (%),Kalite Onay Oranı (%),Risk Notları / Operasyonel Durum,Kategori
+NRJ-GEN-01,Helios Solar Panel,8.5,97.0,Fotovoltaik hücrelerde mikro çatlak (micro-crack) riski taşıma esnasında oluşabiliyor. Verim kaybı zamanla ortaya çıkıyor.,Yenilenebilir Enerji Üretimi
+NRJ-GEN-02,Aeolus Rüzgar Kanat,28.0,92.0,Kanat boyları çok uzun olduğu için özel lojistik izinleri gerekiyor teslimatları aylarca geciktiriyor. Yapısal bütünlük mükemmel.,Yenilenebilir Enerji Üretimi
+NRJ-GEN-03,HidroTech Türbin,3.2,84.0,Türbin çarklarında kavitasyon dayanımı düşük. Beklenen ömürden önce aşınma başlıyor bakım maliyetlerini artırıyor.,Yenilenebilir Enerji Üretimi
+NRJ-STO-01,VoltPack Lityum,19.5,99.5,Batarya yönetim sistemi (BMS) entegrasyonu kusursuz ancak global lityum krizinden dolayı termin süreleri belirsiz.,Enerji Depolama Sistemleri
+NRJ-STO-02,H2 Hidrojen Tank,4.0,88.0,Yüksek basınç valflerinde gaz sızdırmazlık testlerinde %12 başarısızlık oranı var. Güvenlik riski yüksek ekstra test gerekiyor.,Enerji Depolama Sistemleri
+NRJ-STO-03,Termal Tuz Depolama,12.0,76.0,Erimiş tuz tanklarında izolasyon zayıflığı var. Isı kaybı verimliliği düşürüyor. Teknoloji yeni standartlar oturmamış.,Enerji Depolama Sistemleri
+NRJ-GRD-01,MegaTrafo Güç,6.5,95.0,Trafolarda kullanılan izolasyon yağında zaman zaman nemlenme tespit ediliyor. Ömrü kısaltan orta seviye bir risk.,Akıllı Şebeke & İletim (GRID)
+NRJ-GRD-02,SmartMeter Sayaç,25.0,60.0,Yarı iletken çip eksikliği nedeniyle üretim durma noktasında. Gelen ürünlerde kalibrasyon hatası oranı çok yüksek.,Akıllı Şebeke & İletim (GRID)
+NRJ-GRD-03,YüksekVolt Kablo,1.8,98.8,İletkenlik değerleri mükemmel. Makara sarımlarında bazen fiziksel ezilme oluyor ama performansı etkilemiyor.,Akıllı Şebeke & İletim (GRID)
