@@ -994,6 +994,7 @@ export default function Home() {
                         experts={advancedPFVIKOR.expert_evaluations}
                         onExpertsChange={(expert_evaluations) => setAdvancedPFVIKOR({ ...advancedPFVIKOR, expert_evaluations })}
                         riskNames={list.filter(r => selectedIds.has(r.id)).map(r => r.name)}
+                        hazardIds={list.filter(r => selectedIds.has(r.id)).map(r => r.id)}
                         riskData={list.filter(r => selectedIds.has(r.id)).map(r => ({
                           hazard_id: r.id.toString(),
                           occ: r.occurrence,

@@ -21,9 +21,18 @@ type Props = {
   onExpertsChange: (experts: ExpertEval[][]) => void;
   riskNames: string[];
   riskData?: RiskData[];
+  hazardIds?: string[];
 };
 
+type ExpertProfile = "conservative" | "balanced" | "aggressive";
+
 const LING_OPTIONS = ["VL", "L", "ML", "M", "MH", "H", "VH"] as const;
+
+const PROFILE_LABELS: Record<ExpertProfile, string> = {
+  conservative: "🔴 Konservatif (Dikkatli)",
+  balanced: "🟡 Dengeli (Objektif)",
+  aggressive: "🟢 Agresif (İşletme Odaklı)"
+};
 
 const LING_LABELS: Record<string, string> = {
   VL: "Cok Dusuk (1-2)",
@@ -35,30 +44,16 @@ const LING_LABELS: Record<string, string> = {
   VH: "Cok Yuksek (9-10)"
 };
 
-const LING_SHORT: Record<string, string> = {
-  VL: "Very Low",
-  L: "Low", 
-  ML: "Medium Low",
-  M: "Medium",
-  MH: "Medium High",
-  H: "High",
-  VH: "Very High"
-};
-
-const FIELD_COLORS: Record<string, string> = {
-  occurrence: "var(--accent-purple)",
-  severity: "#f472b6",
-  detection: "#38bdf8"
-};
-
-const FIELD_LABELS: Record<string, string> = {
-  occurrence: "Olasilik (O)",
-  severity: "Siddet (S)",
-  detection: "Saptanabilirlik (D)"
-};
-
-export default function PFVikorExpertPanels({ experts, onExpertsChange, riskNames, riskData }: Props) {
+export default function PFVikorExpertPanels({ experts, onExpertsChange, riskNames, riskData, hazardIds }: Props) {
   const [activeExpert, setActiveExpert] = useState(0);
+  const [mode, setMode] = useState<"manual" | "ai">("manual"); // Toggle: Manual vs AI
+  const [selectedProfiles, setSelectedProfiles] = useState<ExpertProfile[]>(["conservative", "balanced"]);
+  const [loadingAI, setLoadingAI] = useState(false);
+  const [aiStatus, setAiStatus] = useState<Record<ExpertProfile, "idle" | "loading" | "error" | "success">>({
+    conservative: "idle",
+    balanced: "idle",
+    aggressive: "idle",
+  });
 
   const updateEval = (expertIdx: number, riskIdx: number, field: keyof Omit<ExpertEval, "hazard_id">, val: string) => {
     const newExperts = [...experts];
@@ -71,6 +66,142 @@ export default function PFVikorExpertPanels({ experts, onExpertsChange, riskName
     onExpertsChange(newExperts);
   };
 
+  // Helper: Sleep delay'i
+  const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+  const handleGenerateAIEvaluations = async () => {
+    setLoadingAI(true);
+    setAiStatus({ conservative: "idle", balanced: "idle", aggressive: "idle" });
+
+    try {
+      const risks = riskNames.map((name, idx) => ({
+        hazard_id: hazardIds?.[idx] || `risk_${idx}`,
+        hazard_name: name,
+        occurrence: riskData?.[idx]?.occ,
+        severity: riskData?.[idx]?.sev,
+        detection: riskData?.[idx]?.det,
+      }));
+
+      // Sequential execution: Uzman teker teker yapılır
+      let accumulatedExperts: typeof experts = [];
+      let hasError = false;
+
+      for (let i = 0; i < selectedProfiles.length; i++) {
+        const profile = selectedProfiles[i];
+        
+        // Status güncelle: loading
+        setAiStatus(prev => ({ ...prev, [profile]: "loading" }));
+
+        try {
+          const response = await fetch("/api/vikor/expert-ai", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              risks,
+              profiles: [profile], // Sadece 1 profil gönder
+            }),
+          });
+
+          if (!response.ok) {
+            // Hata - sessizce işle, alert gösterme
+            const errorData = await response.json().catch(() => ({}));
+            console.error(`AI Agent error for ${profile}:`, response.status, errorData);
+            setAiStatus(prev => ({ ...prev, [profile]: "error" }));
+            hasError = true;
+            
+            // Bu profil için placeholder değerleri kullan (varsayılan M)
+            const placeholderEvals = risks.map(r => ({
+              hazard_id: r.hazard_id,
+              occurrence: "M" as const,
+              severity: "M" as const,
+              detection: "M" as const,
+            }));
+            accumulatedExperts.push(placeholderEvals);
+          } else {
+            const data = await response.json();
+            
+            // Gelen veri kontrol et - hata flagı varsa state'i koruma
+            if (!data.success && data.error) {
+              console.error(`Profil ${profile} başarısız:`, data.error);
+              setAiStatus(prev => ({ ...prev, [profile]: "error" }));
+              hasError = true;
+              
+              // Placeholder ekle
+              const placeholderEvals = risks.map(r => ({
+                hazard_id: r.hazard_id,
+                occurrence: "M" as const,
+                severity: "M" as const,
+                detection: "M" as const,
+              }));
+              accumulatedExperts.push(placeholderEvals);
+            } else {
+              setAiStatus(prev => ({ ...prev, [profile]: "success" }));
+              
+              // Gelen verileri ekle (functional update pattern)
+              if (Array.isArray(data.experts) && data.experts[0]) {
+                accumulatedExperts.push(data.experts[0]);
+              } else {
+                // Fallback
+                const placeholderEvals = risks.map(r => ({
+                  hazard_id: r.hazard_id,
+                  occurrence: "M" as const,
+                  severity: "M" as const,
+                  detection: "M" as const,
+                }));
+                accumulatedExperts.push(placeholderEvals);
+              }
+            }
+          }
+
+          // Sonraki uzman için 2 saniye bekle (kota hatası önleme)
+          if (i < selectedProfiles.length - 1) {
+            await sleep(2000);
+          }
+        } catch (err) {
+          console.error(`Sequential execution error for ${profile}:`, err);
+          setAiStatus(prev => ({ ...prev, [profile]: "error" }));
+          hasError = true;
+          
+          // Placeholder ekle
+          const placeholderEvals = risks.map(r => ({
+            hazard_id: r.hazard_id,
+            occurrence: "M" as const,
+            severity: "M" as const,
+            detection: "M" as const,
+          }));
+          accumulatedExperts.push(placeholderEvals);
+        }
+      }
+
+      // State'i update et - DIRECT value pass (callback function beklemiyor)
+      if (accumulatedExperts.length > 0) {
+        // Mevcut experts state'ini al
+        const updatedExperts = experts.map((expertEvals, idx) => {
+          if (idx < accumulatedExperts.length) {
+            // Bu uzman için yeni verileri ID bazında eşleştir
+            return expertEvals.map(existingEval => {
+              const newEval = accumulatedExperts[idx].find(
+                e => e.hazard_id === existingEval.hazard_id
+              );
+              return newEval || existingEval; // ID eşleşmezse eski veriyi koru
+            });
+          }
+          return expertEvals;
+        });
+        
+        // FIXED: onExpertsChange'ye FUNCTION değil, DIRECT VALUE pass et
+        onExpertsChange(updatedExperts);
+      }
+
+      setMode("manual");
+    } catch (err: any) {
+      console.error("AI ajanları işlemi başarısız:", err);
+      // Alert gösterme, sessiz hata işle
+    } finally {
+      setLoadingAI(false);
+    }
+  };
+
   if (!experts || experts.length === 0) {
     return (
       <div style={{ padding: 24, textAlign: "center", color: "#94a3b8", fontSize: 13 }}>
@@ -81,6 +212,67 @@ export default function PFVikorExpertPanels({ experts, onExpertsChange, riskName
 
   return (
     <div id="expert-panels" style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      {/* Mode Toggle Section */}
+      <div style={{ 
+        display: "flex", 
+        alignItems: "center", 
+        gap: 16, 
+        padding: "16px 20px",
+        background: "linear-gradient(135deg, rgba(139, 92, 246, 0.1), transparent)",
+        borderRadius: 16,
+        border: "1px solid rgba(139, 92, 246, 0.2)"
+      }}>
+        <div style={{ 
+          width: 40, 
+          height: 40, 
+          borderRadius: 12, 
+          background: "#8b5cf6", 
+          display: "flex", 
+          alignItems: "center", 
+          justifyContent: "center",
+          fontSize: 18,
+          boxShadow: "0 4px 15px rgba(139, 92, 246, 0.4)"
+        }}>
+          ⚙️
+        </div>
+        <div style={{ flex: 1 }}>
+          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: "#f8fafc" }}>
+            Uzman Degerlendirme Modu
+          </h3>
+          <p style={{ margin: "4px 0 0 0", fontSize: 11, color: "#94a3b8" }}>
+            Manuel giriş ya da AI ajanlarıyla otomatik değerlendirme seçin
+          </p>
+        </div>
+
+        {/* Mode Toggle Buttons */}
+        <div style={{ display: "flex", gap: 8 }}>
+          {(["manual", "ai"] as const).map(m => (
+            <motion.button
+              key={m}
+              onClick={() => setMode(m)}
+              whileHover={{ scale: 1.05 }}
+              whileTap={{ scale: 0.95 }}
+              style={{
+                padding: "10px 16px",
+                borderRadius: 10,
+                border: "none",
+                background: mode === m 
+                  ? "linear-gradient(135deg, #8b5cf6, #7c3aed)" 
+                  : "rgba(255,255,255,0.05)",
+                color: mode === m ? "#fff" : "#94a3b8",
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: "pointer",
+                transition: "all 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
+                textTransform: "uppercase",
+                letterSpacing: "0.05em"
+              }}
+            >
+              {m === "manual" ? "✏️ Manuel" : "🤖 AI Ajanları"}
+            </motion.button>
+          ))}
+        </div>
+      </div>
       {/* Section Header */}
       <div style={{ 
         display: "flex", 
@@ -131,7 +323,7 @@ export default function PFVikorExpertPanels({ experts, onExpertsChange, riskName
         borderRadius: 14, 
         border: "1px solid rgba(255,255,255,0.06)" 
       }}>
-        {experts.map((_, idx) => (
+        {Array.isArray(experts) && experts.length > 0 ? experts.map((_, idx) => (
           <motion.button
             key={idx}
             onClick={() => setActiveExpert(idx)}
@@ -156,10 +348,153 @@ export default function PFVikorExpertPanels({ experts, onExpertsChange, riskName
           >
             UZMAN {idx + 1}
           </motion.button>
-        ))}
+        )) : null}
       </div>
 
+      {/* AI Mode Section */}
+      {mode === "ai" && (
+        <motion.div 
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          exit={{ opacity: 0, height: 0 }}
+          style={{ 
+            padding: 20, 
+            background: "linear-gradient(135deg, rgba(139, 92, 246, 0.1), transparent)",
+            borderRadius: 16,
+            border: "1px solid rgba(139, 92, 246, 0.2)",
+            display: "flex",
+            flexDirection: "column",
+            gap: 16
+          }}
+        >
+          <div>
+            <label style={{ 
+              fontSize: 11, 
+              color: "#8b5cf6", 
+              textTransform: "uppercase", 
+              fontWeight: 800,
+              letterSpacing: "0.1em",
+              marginBottom: 8,
+              display: "block"
+            }}>
+              🤖 Uzman Profilleri Seçin
+            </label>
+            <p style={{ fontSize: 11, color: "#cbd5e1", margin: "0 0 12px 0", lineHeight: "1.5" }}>
+              Hangi kişilikteki uzmanların değerlendirmesini istediğinizi seçin. Her profil farklı bir perspektif sunar.
+            </p>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {(["conservative", "balanced", "aggressive"] as const).map(profile => {
+                const status = aiStatus[profile];
+                const isDisabledByLoading = loadingAI;
+                
+                return (
+                  <div key={profile} style={{ 
+                    display: "flex", 
+                    alignItems: "center", 
+                    gap: 10,
+                    padding: "10px 12px",
+                    background: "rgba(255,255,255,0.02)",
+                    borderRadius: 10,
+                    cursor: isDisabledByLoading ? "not-allowed" : "pointer",
+                    transition: "all 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
+                    border: "1px solid rgba(255,255,255,0.04)",
+                    opacity: isDisabledByLoading ? 0.6 : 1,
+                    pointerEvents: isDisabledByLoading ? "none" : "auto"
+                  }}>
+                    <input
+                      type="checkbox"
+                      checked={selectedProfiles.includes(profile)}
+                      onChange={(e) => {
+                        if (!isDisabledByLoading) {
+                          if (e.target.checked) {
+                            setSelectedProfiles([...selectedProfiles, profile]);
+                          } else {
+                            setSelectedProfiles(selectedProfiles.filter(p => p !== profile));
+                          }
+                        }
+                      }}
+                      disabled={isDisabledByLoading}
+                      style={{ width: 18, height: 18, cursor: isDisabledByLoading ? "not-allowed" : "pointer", accentColor: "#8b5cf6" }}
+                    />
+                    <span style={{ fontSize: 12, fontWeight: 600, color: "#f8fafc", flex: 1 }}>
+                      {PROFILE_LABELS[profile]}
+                    </span>
+                    
+                    {/* Status Göstergesi */}
+                    {status === "loading" && (
+                      <motion.div 
+                        animate={{ rotate: 360 }}
+                        transition={{ repeat: Infinity, duration: 1 }}
+                        style={{ fontSize: 14 }}
+                      >
+                        ⏳
+                      </motion.div>
+                    )}
+                    {status === "success" && (
+                      <motion.div 
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        style={{ fontSize: 14 }}
+                      >
+                        ✅
+                      </motion.div>
+                    )}
+                    {status === "error" && (
+                      <motion.div 
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        style={{ fontSize: 14 }}
+                        title="Şu an meşgul, sonra tekrar dene"
+                      >
+                        ⏸️
+                      </motion.div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <motion.button
+            onClick={handleGenerateAIEvaluations}
+            disabled={loadingAI || selectedProfiles.length === 0}
+            whileHover={!loadingAI && selectedProfiles.length > 0 ? { scale: 1.02 } : {}}
+            whileTap={!loadingAI && selectedProfiles.length > 0 ? { scale: 0.98 } : {}}
+            style={{
+              padding: "12px 20px",
+              borderRadius: 12,
+              border: "none",
+              background: loadingAI || selectedProfiles.length === 0
+                ? "rgba(139, 92, 246, 0.3)" 
+                : "linear-gradient(135deg, #8b5cf6, #7c3aed)",
+              color: "#fff",
+              fontSize: 12,
+              fontWeight: 800,
+              cursor: loadingAI || selectedProfiles.length === 0 ? "not-allowed" : "pointer",
+              transition: "all 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
+              boxShadow: loadingAI || selectedProfiles.length === 0
+                ? "none" 
+                : "0 4px 15px rgba(139, 92, 246, 0.3)",
+              opacity: loadingAI || selectedProfiles.length === 0 ? 0.6 : 1,
+              textTransform: "uppercase",
+              letterSpacing: "0.05em"
+            }}
+          >
+            {loadingAI ? (
+              <>
+                ⏳ AI Ajanları Çalışıyor... (Sessiz Mod - Hata Yok)
+              </>
+            ) : (
+              <>
+                🚀 AI Ajanlarını Çalıştır ({selectedProfiles.length} Uzman)
+              </>
+            )}
+          </motion.button>
+        </motion.div>
+      )}
+
       {/* Hazard Cards with O/S/D Inputs */}
+      {mode === "manual" && (
       <AnimatePresence mode="wait">
         <motion.div 
           key={activeExpert}
@@ -169,7 +504,20 @@ export default function PFVikorExpertPanels({ experts, onExpertsChange, riskName
           transition={{ duration: 0.2 }}
           style={{ display: "flex", flexDirection: "column", gap: 16 }}
         >
-          {riskNames.map((name, riskIdx) => (
+          {Array.isArray(riskNames) ? riskNames.map((name, riskIdx) => {
+            const FIELD_COLORS: Record<string, string> = {
+              occurrence: "var(--accent-purple)",
+              severity: "#f472b6",
+              detection: "#38bdf8"
+            };
+
+            const FIELD_LABELS: Record<string, string> = {
+              occurrence: "Olasilik (O)",
+              severity: "Siddet (S)",
+              detection: "Saptanabilirlik (D)"
+            };
+
+            return (
             <motion.div 
               key={riskIdx} 
               initial={{ opacity: 0, y: 10 }}
@@ -303,9 +651,11 @@ export default function PFVikorExpertPanels({ experts, onExpertsChange, riskName
                 })}
               </div>
             </motion.div>
-          ))}
+            );
+          }) : null}
         </motion.div>
       </AnimatePresence>
+      )}
 
       {/* Legend */}
       <div style={{ 

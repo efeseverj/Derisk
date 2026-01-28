@@ -30,6 +30,7 @@ type Props = {
   onExpertsChange: (experts: ExpertEval[][]) => void;
   riskNames: string[];
   riskData?: RiskData[];
+  hazardIds?: string[];
   onAutoFillExperts: () => void;
 };
 
@@ -45,6 +46,7 @@ export default function PFVikorAdvancedSettings({
   onExpertsChange,
   riskNames,
   riskData,
+  hazardIds,
   onAutoFillExperts,
 }: Props) {
   const [expanded] = useState(true);
@@ -147,6 +149,7 @@ export default function PFVikorAdvancedSettings({
               onExpertsChange={onExpertsChange}
               riskNames={riskNames}
               riskData={riskData}
+              hazardIds={hazardIds}
             />
           </motion.div>
         )}
