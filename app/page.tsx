@@ -216,8 +216,6 @@ export default function Home() {
       return;
     }
 
-    // PF_VIKOR: Server fallback kullanacak, validation gerekmiyor
-
     setIsSaving(true);
 
     try {
@@ -228,9 +226,7 @@ export default function Home() {
       } else if (method === "AHP") {
         methodConfig = ahpPairwise;
       } else if (method === "PF_VIKOR") {
-        // Varsayılan basit hesaplama, ama advanced settings varsa kullan
         if (advancedPFVIKOR.expert_evaluations.length > 0) {
-          // Advanced mode: full spec hesaplama
           methodConfig = {
             v: advancedPFVIKOR.v,
             pec_weight: advancedPFVIKOR.pec_weight,
@@ -238,7 +234,6 @@ export default function Home() {
             expert_evaluations: advancedPFVIKOR.expert_evaluations,
           };
         } else {
-          // Basit mode: undefined, server O×S×D kullanacak
           methodConfig = undefined;
         }
       }
@@ -251,8 +246,6 @@ export default function Home() {
         detection: Math.round(detection),
         methodConfig,
       };
-
-      console.log("Payload being sent:", JSON.stringify(payload, null, 2));
 
       const res = await fetch("/api/risk/save-and-compute", {
         method: "POST",
@@ -271,21 +264,36 @@ export default function Home() {
 
       setSaveMessage(data.message || "Kayıt başarıyla kaydedildi ve hesaplandı!");
 
-      // Reset form
+      // Save scroll position
+      const currentScrollY = window.scrollY;
+      
+      // Disable scrolling
+      document.body.style.overflow = "hidden";
+
+      // Reset form inputs ONLY (keep UI state)
       setName("");
       setOccurrence(5);
       setSeverity(5);
       setDetection(5);
-      setMethod("RPN");
       setTopsisWeights(null);
       setAHPPairwise(null);
       setVikorConfig(null);
-      setDetailData(null);
-      setSingleSelectedId(null);
 
+      // Fetch fresh data from server
       await loadList();
-      // No scroll - user stays at current position
+
+      // Restore scroll position
+      window.scrollTo(0, currentScrollY);
+      setTimeout(() => {
+        document.body.style.overflow = "auto";
+        window.scrollTo(0, currentScrollY);
+      }, 50);
+      
+      setTimeout(() => {
+        window.scrollTo(0, currentScrollY);
+      }, 200);
     } catch (e: any) {
+      document.body.style.overflow = "auto";
       setSaveError(e?.message || "Kayıt başarısız");
     } finally {
       setIsSaving(false);
@@ -901,6 +909,7 @@ export default function Home() {
                 {/* Save Button - Always visible */}
                 <div style={{ marginTop: 48, display: "flex", gap: 16 }}>
                   <motion.button
+                    type="button"
                     whileHover={{ scale: 1.02, boxShadow: "0 0 30px rgba(139, 92, 246, 0.4)" }}
                     whileTap={{ scale: 0.98 }}
                     onClick={handleSaveAndCompute}
