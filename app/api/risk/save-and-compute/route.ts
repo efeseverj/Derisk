@@ -252,6 +252,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       data: created,
+      analysisId: created.id,
       message: `${method} hesaplaması başarıyla tamamlandı!`,
     });
   } catch (error: any) {

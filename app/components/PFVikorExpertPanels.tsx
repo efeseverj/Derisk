@@ -22,6 +22,9 @@ type Props = {
   riskNames: string[];
   riskData?: RiskData[];
   hazardIds?: string[];
+  onSubmit?: (experts: ExpertEval[][]) => void | Promise<void>;
+  riskAnalysisId?: string; // Mevcut analizin ID'si varsa direkt API'ye gönder
+  onViewDetail?: (id: string) => void; // Analiz detayını açmak için
 };
 
 type ExpertProfile = "conservative" | "balanced" | "aggressive";
@@ -44,11 +47,14 @@ const LING_LABELS: Record<string, string> = {
   VH: "Cok Yuksek (9-10)"
 };
 
-export default function PFVikorExpertPanels({ experts, onExpertsChange, riskNames, riskData, hazardIds }: Props) {
+export default function PFVikorExpertPanels({ experts, onExpertsChange, riskNames, riskData, hazardIds, onSubmit, riskAnalysisId, onViewDetail }: Props) {
   const [activeExpert, setActiveExpert] = useState(0);
   const [mode, setMode] = useState<"manual" | "ai">("manual"); // Toggle: Manual vs AI
   const [selectedProfiles, setSelectedProfiles] = useState<ExpertProfile[]>(["conservative", "balanced"]);
   const [loadingAI, setLoadingAI] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [savedData, setSavedData] = useState<any>(null); // Kaydedilen verileri sakla
   const [aiStatus, setAiStatus] = useState<Record<ExpertProfile, "idle" | "loading" | "error" | "success">>({
     conservative: "idle",
     balanced: "idle",
@@ -690,6 +696,143 @@ export default function PFVikorExpertPanels({ experts, onExpertsChange, riskName
           ))}
         </div>
       </div>
+
+      {/* Submit Button */}
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.3 }}
+        style={{
+          marginTop: 24,
+          display: "flex",
+          gap: 12,
+          padding: "20px",
+          background: "linear-gradient(135deg, rgba(16, 185, 129, 0.1), transparent)",
+          borderRadius: 16,
+          border: "1px solid rgba(16, 185, 129, 0.2)"
+        }}
+      >
+        <motion.button
+          whileHover={{ scale: 1.02, boxShadow: "0 0 30px rgba(16, 185, 129, 0.4)" }}
+          whileTap={{ scale: 0.98 }}
+          disabled={isSubmitting}
+          onClick={async () => {
+            // Validation: Tüm uzmanların değerlendirilmesi kontrol edilir
+            const isComplete = experts.every(expert => 
+              expert.every(evaluation => evaluation.occurrence && evaluation.severity && evaluation.detection)
+            );
+            if (!isComplete) {
+              alert("Lütfen tüm uzmanların tüm tehlikeler için O, S, D değerlerini belirleyiniz.");
+              return;
+            }
+
+            setIsSubmitting(true);
+            try {
+              // Eğer riskAnalysisId varsa direkt API'ye gönder
+              if (riskAnalysisId) {
+                const response = await fetch("/api/expert-evaluations", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    riskAnalysisId,
+                    experts,
+                  }),
+                });
+                if (!response.ok) {
+                  throw new Error("API hatası: " + response.statusText);
+                }
+                const result = await response.json();
+                console.log("✓ Uzman görüşleri veritabanına kaydedildi:", result);
+                // Kaydedilen verileri göster
+                setSavedData({
+                  timestamp: new Date().toLocaleString("tr-TR"),
+                  count: experts.length,
+                  result: result,
+                });
+              } else {
+                // Henüz analiz kaydedilmediğse onSubmit callback'ini çağır
+                if (onSubmit) {
+                  await onSubmit(experts);
+                }
+              }
+              // Success - buton yazısı değişti, işlem tamamlandı
+              setSubmitSuccess(true);
+              setTimeout(() => setSubmitSuccess(false), 3000); // 3 saniye sonra reset et
+            } catch (err) {
+              console.error("Submit error:", err);
+              alert("Uzman görüşleri gönderilirken hata oluştu: " + (err instanceof Error ? err.message : String(err)));
+            } finally {
+              setIsSubmitting(false);
+            }
+          }}
+          style={{
+            flex: 1,
+            padding: "16px 24px",
+            background: isSubmitting ? "rgba(16, 185, 129, 0.5)" : submitSuccess ? "rgba(34, 197, 94, 0.8)" : "linear-gradient(135deg, #10b981, #059669)",
+            border: "none",
+            borderRadius: 12,
+            color: "#fff",
+            fontWeight: 800,
+            fontSize: 14,
+            cursor: isSubmitting ? "not-allowed" : "pointer",
+            letterSpacing: "0.05em",
+            boxShadow: "0 8px 20px rgba(16, 185, 129, 0.3)",
+            textTransform: "uppercase"
+          }}
+        >
+          {isSubmitting ? "GÖNDERILIYOR..." : submitSuccess ? "✓ KAYDEDILDI" : "✓ Uzman Görüslerini Gönder"}
+        </motion.button>
+      </motion.div>
+
+      {/* Kaydedilmiş Verileri Göster */}
+      {savedData && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          style={{
+            marginTop: 20,
+            padding: 16,
+            background: "rgba(16, 185, 129, 0.15)",
+            border: "1px solid rgba(16, 185, 129, 0.4)",
+            borderRadius: 12,
+          }}
+        >
+          <div style={{ fontSize: 12, color: "#10b981", fontWeight: 700, marginBottom: 12, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+            ✓ VERİTABANINA KAYDEDILDI
+          </div>
+          <div style={{ fontSize: 11, color: "#cbd5e1", lineHeight: 1.6 }}>
+            <div><strong>Saat:</strong> {savedData.timestamp}</div>
+            <div><strong>Uzman Sayısı:</strong> {savedData.count}</div>
+            <div><strong>API Sonucu:</strong> {savedData.result?.message || "Başarılı"}</div>
+            <div style={{ marginTop: 8, fontSize: 10, color: "#94a3b8" }}>
+              Verileri şimdi daha sonra erişebilirsiniz. Analiz detay sayfasında gösterilecektir.
+            </div>
+          </div>
+          {riskAnalysisId && onViewDetail && (
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={() => onViewDetail(riskAnalysisId)}
+              style={{
+                marginTop: 12,
+                width: "100%",
+                padding: "10px 16px",
+                borderRadius: 8,
+                border: "none",
+                background: "rgba(16, 185, 129, 0.3)",
+                color: "#10b981",
+                fontWeight: 700,
+                fontSize: 12,
+                cursor: "pointer",
+                textTransform: "uppercase",
+                letterSpacing: "0.05em",
+              }}
+            >
+              📋 Detayını Görüntüle
+            </motion.button>
+          )}
+        </motion.div>
+      )}
     </div>
   );
 }

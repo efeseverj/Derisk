@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import { methodDescription, MethodKey } from "./MethodSelect";
 import { Linguistic7 } from "@/app/utils/toLinguistic7";
+import { useState, useEffect } from "react";
 
 export type DetailData = {
   id: string;
@@ -35,6 +36,31 @@ function formatDate(value: string) {
 }
 
 export function AnalysisDetail({ data, isLoading, onClose, onCompute, isComputing, computeError }: Props) {
+  const [expertEvaluations, setExpertEvaluations] = useState<any>(null);
+  const [loadingExperts, setLoadingExperts] = useState(false);
+
+  // Expert evaluations'ı fetch et
+  useEffect(() => {
+    if (!data?.id) return;
+    
+    const fetchExpertEvaluations = async () => {
+      setLoadingExperts(true);
+      try {
+        const res = await fetch(`/api/expert-evaluations?riskAnalysisId=${data.id}`);
+        if (res.ok) {
+          const result = await res.json();
+          setExpertEvaluations(result.grouped || null);
+        }
+      } catch (err) {
+        console.error("Expert evaluations fetch error:", err);
+      } finally {
+        setLoadingExperts(false);
+      }
+    };
+
+    fetchExpertEvaluations();
+  }, [data?.id]);
+
   if (!data) return null;
 
   return (
@@ -121,6 +147,50 @@ export function AnalysisDetail({ data, isLoading, onClose, onCompute, isComputin
       {computeError && (
         <div style={{ marginTop: 12, padding: 10, borderRadius: 10, background: "rgba(239,68,68,0.14)", border: "1px solid rgba(239,68,68,0.35)", color: "#fecdd3", fontSize: 13 }}>
           {computeError}
+        </div>
+      )}
+
+      {/* Uzman Değerlendirmeleri */}
+      {data.method === "PF_VIKOR" && expertEvaluations && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          style={{
+            marginTop: 20,
+            padding: 16,
+            borderRadius: 12,
+            background: "rgba(139, 92, 246, 0.15)",
+            border: "1px solid rgba(139, 92, 246, 0.4)",
+          }}
+        >
+          <h4 style={{ margin: 0, marginBottom: 12, color: "#e9d5ff", fontSize: 14, fontWeight: 700 }}>
+            👥 Kaydedilmiş Uzman Değerlendirmeleri
+          </h4>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 12 }}>
+            {Object.entries(expertEvaluations).map(([expertIdx, evals]: [string, any]) => (
+              <div key={expertIdx} style={{ padding: 12, background: "rgba(0,0,0,0.3)", borderRadius: 10, border: "1px solid rgba(139, 92, 246, 0.2)" }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#c4b5fd", marginBottom: 8, textTransform: "uppercase" }}>
+                  Uzman {parseInt(expertIdx) + 1}
+                </div>
+                <div style={{ fontSize: 12, color: "#e2e8f0", lineHeight: 1.8 }}>
+                  {(evals as any[]).map((e: any, i: number) => (
+                    <div key={i} style={{ marginBottom: 8, paddingBottom: 8, borderBottom: i < (evals as any[]).length - 1 ? "1px solid rgba(139, 92, 246, 0.2)" : "none" }}>
+                      <div style={{ fontWeight: 600, color: "#f0f9ff" }}>{e.hazardId || e.hazard_id || "Tehlike"}</div>
+                      <div style={{ fontSize: 11, marginTop: 4, opacity: 0.8 }}>
+                        O: {e.occurrence} | S: {e.severity} | D: {e.detection}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </motion.div>
+      )}
+
+      {loadingExperts && (
+        <div style={{ marginTop: 12, fontSize: 12, color: "#94a3b8" }}>
+          Uzman değerlendirmeleri yükleniyor...
         </div>
       )}
 

@@ -22,4 +22,38 @@ model RiskAnalysis {
   resultsJson      String?  // Hesap sonuçlarını JSON olarak sakla
   computed         Boolean  @default(false)
   createdAt        DateTime @default(now())
+  
+  // Relations
+  expertEvaluations ExpertEvaluation[]
+  ahpComparisons    AHPComparison[]
+}
+
+model ExpertEvaluation {
+  id            String   @id @default(cuid())
+  riskAnalysisId String
+  expertIndex   Int      // Hangi uzman (0, 1, vb.)
+  hazardId      String
+  occurrence    String   // VL, L, ML, M, MH, H, VH
+  severity      String
+  detection     String
+  createdAt     DateTime @default(now())
+  
+  // Relation
+  riskAnalysis  RiskAnalysis @relation(fields: [riskAnalysisId], references: [id], onDelete: Cascade)
+  
+  @@index([riskAnalysisId])
+}
+
+model AHPComparison {
+  id            String   @id @default(cuid())
+  riskAnalysisId String
+  criterionI    String   // Kriter 1 (O, S, D)
+  criterionJ    String   // Kriter 2 (O, S, D)
+  score         Float    // 1-9 karşılaştırma puanı
+  createdAt     DateTime @default(now())
+  
+  // Relation
+  riskAnalysis  RiskAnalysis @relation(fields: [riskAnalysisId], references: [id], onDelete: Cascade)
+  
+  @@index([riskAnalysisId])
 }

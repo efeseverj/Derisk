@@ -42,8 +42,7 @@ async function getExpertEvaluations(
 
   const genAI = new GoogleGenerativeAI(apiKey);
   const model = genAI.getGenerativeModel({ 
-    model: "gemini-2.0-flash",
-    apiVersion: "v1"
+    model: "gemini-2.0-flash"
   });
 
   const riskSummary = risks
@@ -137,7 +136,7 @@ export async function POST(request: Request) {
       console.error(`Profil ${profile} değerlendirmesi başarısız:`, err.message);
       
       // Placeholder değerlerle dön - M (Medium) defaults
-      const placeholders = risks.map(r => ({
+      const placeholders = risks.map((r: any) => ({
         hazard_id: r.hazard_id,
         occurrence: "M" as const,
         severity: "M" as const,

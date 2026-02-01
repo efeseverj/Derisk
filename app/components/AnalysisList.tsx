@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { MethodKey } from "./MethodSelect";
 import { Linguistic7 } from "@/app/utils/toLinguistic7";
 import { parseResults, getMethodBadgeColor, getRPNColor } from "@/app/utils/parseResults";
@@ -47,6 +47,8 @@ export function AnalysisList({
   hasMultiSelection,
 }: Props) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expertEvaluations, setExpertEvaluations] = useState<Record<string, any>>({});
 
   const filteredItems = useMemo(() => {
     return items.filter(item => {
@@ -135,6 +137,7 @@ export function AnalysisList({
             
             // Active state is either single-selected or multi-selected
             const isActive = isMultiSelected; // Simplified for multi-select primary logic
+            const isExpanded = expandedId === item.id;
 
             return (
               <motion.div
@@ -172,7 +175,8 @@ export function AnalysisList({
                   boxShadow: isActive 
                     ? `0 12px 24px -10px rgba(0,0,0,0.5), 0 0 20px ${riskColor}30` 
                     : "0 4px 12px -2px rgba(0,0,0,0.3)",
-                  overflow: "hidden",
+                  overflow: "visible",
+                  zIndex: isExpanded ? 20 : 1,
                 }}
               >
                 {/* Dynamic Left Accent Border */}
@@ -230,6 +234,27 @@ export function AnalysisList({
                           parsed.display
                         )}
                       </div>
+
+                      <motion.button
+                        whileHover={{ scale: 1.1 }}
+                        whileTap={{ scale: 0.9 }}
+                        onClick={(e: React.MouseEvent) => {
+                          e.stopPropagation();
+                          setExpandedId(isExpanded ? null : item.id);
+                        }}
+                        style={{
+                          background: "none",
+                          border: "none",
+                          color: isExpanded ? "#10b981" : "#64748b",
+                          cursor: "pointer",
+                          padding: 4,
+                          fontSize: 14,
+                          opacity: 1,
+                          transition: "all 0.2s",
+                        }}
+                      >
+                        {isExpanded ? "📋" : "📄"}
+                      </motion.button>
 
                       <motion.button
                         whileHover={{ scale: 1.1, color: "#ef4444" }}
@@ -300,11 +325,76 @@ export function AnalysisList({
                     </motion.div>
                   )}
                 </AnimatePresence>
+
+                {/* Expanded Detail Section */}
+                <AnimatePresence>
+                  {isExpanded && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.3 }}
+                      style={{
+                        borderTop: "1px solid rgba(255, 255, 255, 0.1)",
+                        padding: "16px 20px",
+                        background: "rgba(0, 0, 0, 0.2)",
+                        position: "relative",
+                        zIndex: 21,
+                      }}
+                    >
+                      <ExpertEvaluationDetail riskId={item.id} />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </motion.div>
             );
           })}
         </AnimatePresence>
       </div>
     </motion.div>
+  );
+}
+
+// Expert Evaluation Detail Component
+function ExpertEvaluationDetail({ riskId }: { riskId: string }) {
+  const [experts, setExperts] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!riskId) return;
+    
+    setLoading(true);
+    fetch(`/api/expert-evaluations?riskAnalysisId=${riskId}`)
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (data?.grouped) setExperts(data.grouped);
+      })
+      .catch(err => console.error(err))
+      .finally(() => setLoading(false));
+  }, [riskId]);
+
+  if (loading) return <div style={{ fontSize: 12, color: "#94a3b8" }}>Uzman veriler yükleniyor...</div>;
+  if (!experts) return <div style={{ fontSize: 12, color: "#94a3b8" }}>Uzman veriler bulunamadı</div>;
+
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+      {Object.entries(experts).map(([expertIdx, evals]: [string, any]) => (
+        <div key={expertIdx} style={{ padding: 12, background: "rgba(139, 92, 246, 0.15)", borderRadius: 8, border: "1px solid rgba(139, 92, 246, 0.3)" }}>
+          <div style={{ fontSize: 10, fontWeight: 700, color: "#c4b5fd", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+            👤 Uzman {parseInt(expertIdx) + 1}
+          </div>
+          <div style={{ fontSize: 11, color: "#e2e8f0", lineHeight: 1.8 }}>
+            {(evals as any[]).map((e: any, i: number) => (
+              <div key={i} style={{ marginBottom: 6, paddingBottom: 6, borderBottom: i < (evals as any[]).length - 1 ? "1px solid rgba(139, 92, 246, 0.2)" : "none" }}>
+                <div style={{ fontWeight: 600, color: "#f0f9ff", fontSize: 10 }}>{e.hazardId || e.hazard_id}</div>
+                <div style={{ fontSize: 10, marginTop: 2, opacity: 0.9, fontFamily: "var(--font-jetbrains-mono), monospace" }}>
+                  O: <span style={{ color: "#22c55e" }}>{e.occurrence}</span> | S: <span style={{ color: "#ef4444" }}>{e.severity}</span> | D: <span style={{ color: "#3b82f6" }}>{e.detection}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

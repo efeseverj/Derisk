@@ -32,6 +32,9 @@ type Props = {
   riskData?: RiskData[];
   hazardIds?: string[];
   onAutoFillExperts: () => void;
+  onExpertSubmit?: (experts: ExpertEval[][]) => void | Promise<void>;
+  riskAnalysisId?: string; // Mevcut analizin ID'si
+  onViewDetail?: (id: string) => void; // Analiz detayını açmak için
 };
 
 export default function PFVikorAdvancedSettings({
@@ -48,6 +51,9 @@ export default function PFVikorAdvancedSettings({
   riskData,
   hazardIds,
   onAutoFillExperts,
+  onExpertSubmit,
+  riskAnalysisId,
+  onViewDetail,
 }: Props) {
   const [expanded] = useState(true);
 
@@ -150,6 +156,9 @@ export default function PFVikorAdvancedSettings({
               riskNames={riskNames}
               riskData={riskData}
               hazardIds={hazardIds}
+              onSubmit={onExpertSubmit}
+              riskAnalysisId={riskAnalysisId}
+              onViewDetail={onViewDetail}
             />
           </motion.div>
         )}

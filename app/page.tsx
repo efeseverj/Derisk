@@ -8,6 +8,7 @@ import { AnalysisList } from "./components/AnalysisList";
 import { AnalysisDetail, DetailData } from "./components/AnalysisDetail";
 import { ComparePanel } from "./components/ComparePanel";
 import { ActionBar } from "./components/ActionBar";
+import HeroAnimation from "./components/HeroAnimation";
 import TOPSISWeightsInput from "./components/TOPSISWeightsInput";
 import AHPWeightsInput from "./components/AHPWeightsInput";
 import PFVikorInput from "./components/PFVikorInput";
@@ -52,13 +53,24 @@ function getRPNColor(rpn: number) {
 }
 
 export default function Home() {
-  // Form state
+  // ============ CRITICAL: Animation & View State ============
+  // showAnimation: ALWAYS true on initial load - no localStorage persistence
+  // showHero: Becomes true after animation completes
+  // The landing page (animation + hero) is ALWAYS the entry point
+  const [showAnimation, setShowAnimation] = useState(true);
+  const [showHero, setShowHero] = useState(false);
+  
+  const handleAnimationComplete = () => {
+    setShowAnimation(false);
+    setShowHero(true);
+  };
+  
+  // ============ Form State ============
   const [name, setName] = useState("");
   const [method, setMethod] = useState<MethodKey>("RPN");
   const [occurrence, setOccurrence] = useState(5);
   const [severity, setSeverity] = useState(5);
   const [detection, setDetection] = useState(5);
-  const [showHero, setShowHero] = useState(true);
 
   // Method-specific inputs
   const [topsisWeights, setTopsisWeights] = useState<{ wO: number; wS: number; wD: number } | null>(
@@ -70,6 +82,9 @@ export default function Home() {
     o_vs_d: number;
   } | null>(null);
   const [vikorConfig, setVikorConfig] = useState<any>(null);
+
+  // Current analysis ID (for expert evaluations)
+  const [currentAnalysisId, setCurrentAnalysisId] = useState<string>("");
 
   // PF-VIKOR advanced settings
   const [advancedPFVIKOR, setAdvancedPFVIKOR] = useState({
@@ -263,6 +278,65 @@ export default function Home() {
       }
 
       setSaveMessage(data.message || "Kayıt başarıyla kaydedildi ve hesaplandı!");
+
+      // Get the ID of the saved analysis
+      const savedId = data.analysisId || data.id;
+      
+      // Set currentAnalysisId for future expert evaluations
+      if (savedId) {
+        setCurrentAnalysisId(savedId);
+      }
+
+      // Save expert evaluations if PF_VIKOR
+      if (method === "PF_VIKOR" && advancedPFVIKOR.expert_evaluations.length > 0 && savedId) {
+        try {
+          await fetch("/api/expert-evaluations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              riskAnalysisId: savedId,
+              experts: advancedPFVIKOR.expert_evaluations,
+            }),
+          });
+        } catch (err) {
+          console.error("Failed to save expert evaluations:", err);
+        }
+      }
+
+      // Save AHP comparisons if AHP
+      if (method === "AHP" && ahpPairwise && savedId) {
+        try {
+          // Convert ahpPairwise object to comparisons array
+          const comparisons = [
+            {
+              criterionI: "O",
+              criterionJ: "S",
+              score: (ahpPairwise as any)?.s_vs_o || 1
+            },
+            {
+              criterionI: "O",
+              criterionJ: "D",
+              score: (ahpPairwise as any)?.o_vs_d || 1
+            },
+            {
+              criterionI: "S",
+              criterionJ: "D",
+              score: (ahpPairwise as any)?.s_vs_d || 1
+            }
+          ];
+          
+          await fetch("/api/ahp-comparisons", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              riskAnalysisId: savedId,
+              comparisons,
+            }),
+          });
+        } catch (err) {
+          console.error("Failed to save AHP comparisons:", err);
+        }
+      }
 
       // Save scroll position
       const currentScrollY = window.scrollY;
@@ -462,23 +536,52 @@ export default function Home() {
       fontFamily: "var(--font-inter), sans-serif",
       position: "relative"
     }}>
-      {/* Modern Navigation Bar */}
-      <nav style={{
-        position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        background: "var(--nav-bg)",
-        backdropFilter: "blur(20px)",
-        borderBottom: "1px solid rgba(255,255,255,0.1)",
-        padding: "16px 40px",
-        zIndex: 1000,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 16
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      {/* ANIMATION WRAPPER - Completely isolates animation from background */}
+      {showAnimation && (
+        <div style={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 99999,
+          background: "linear-gradient(135deg, #1e0b36 0%, #0d061a 100%)",
+          overflow: "hidden"
+        }}>
+          <HeroAnimation onComplete={handleAnimationComplete} />
+        </div>
+      )}
+
+      {/* NAV BAR - Only show when animation/hero are not active */}
+      {!showAnimation && !showHero && (
+        <nav style={{
+          position: "fixed",
+          top: 0,
+          left: 0,
+          right: 0,
+          background: "var(--nav-bg)",
+          backdropFilter: "blur(20px)",
+          borderBottom: "1px solid rgba(255,255,255,0.1)",
+          padding: "16px 40px",
+          zIndex: 1000,
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 16
+        }}>
+        <button
+          onClick={() => setShowHero(true)}
+          style={{
+            background: "none",
+            border: "none",
+            cursor: "pointer",
+            padding: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            transition: "opacity 0.2s ease"
+          }}
+          onMouseOver={(e) => (e.currentTarget.style.opacity = "0.7")}
+          onMouseOut={(e) => (e.currentTarget.style.opacity = "1")}
+          title="Anasayfaya dön"
+        >
           <div style={{
             width: 40,
             height: 40,
@@ -491,7 +594,7 @@ export default function Home() {
             fontWeight: 900
           }}>R</div>
           <span style={{ fontSize: 18, fontWeight: 800, color: "#f8fafc" }}>DeRisk</span>
-        </div>
+        </button>
 
         <div className="glass-card" style={{ padding: "6px", display: "flex", gap: 4, borderRadius: 16, background: "rgba(255,255,255,0.03)" }}>
           {(["RPN", "PF_VIKOR", "TOPSIS", "AHP"] as MethodKey[]).map((m) => (
@@ -528,27 +631,26 @@ export default function Home() {
             </button>
           ))}
         </div>
-      </nav>
+        </nav>
+      )}
 
-      {/* Hero Section */}
-      <AnimatePresence>
-        {showHero && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0, height: 0 }}
-            style={{
-              marginTop: 120,
-              position: "relative",
-              minHeight: 480,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              background: "linear-gradient(135deg, rgba(139, 92, 246, 0.1) 0%, rgba(236, 72, 153, 0.1) 100%)",
-              borderBottom: "1px solid rgba(255,255,255,0.1)",
-              overflow: "hidden"
-            }}
-          >
+      {/* HERO SECTION - Static landing page after animation */}
+      {showHero && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "linear-gradient(135deg, rgba(139, 92, 246, 0.1) 0%, rgba(236, 72, 153, 0.1) 100%)",
+            zIndex: 50,
+            overflow: "hidden"
+          }}
+        >
             <div style={{
               position: "absolute",
               inset: 0,
@@ -562,40 +664,33 @@ export default function Home() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 }}
               >
-                <p style={{ 
-                  fontSize: 14, 
-                  fontWeight: 700, 
-                  color: "var(--accent-purple)", 
-                  letterSpacing: "2px",
-                  textTransform: "uppercase",
-                  marginBottom: 20
-                }}>
-                  Gelişmiş Risk Analizi
-                </p>
                 <h1 style={{
-                  fontSize: 56,
+                  fontSize: "clamp(60px, 12vw, 120px)",
                   fontWeight: 900,
-                  color: "#f8fafc",
-                  margin: "0 0 20px 0",
-                  lineHeight: 1.2,
+                  margin: "0 0 30px 0",
+                  lineHeight: 1.1,
                   letterSpacing: "-0.02em"
                 }}>
-                  Risk Değerlendirmenizi<br />
-                  <span style={{
-                    background: "linear-gradient(135deg, var(--accent-purple), var(--accent-pink))",
-                    WebkitBackgroundClip: "text",
-                    WebkitTextFillColor: "transparent",
-                    backgroundClip: "text"
-                  }}>Daha Akıllı Yapın</span>
+                  <span style={{ color: "#f8fafc" }}>DE</span>
+                  <span
+                    style={{
+                      background: "linear-gradient(135deg, var(--accent-purple), var(--accent-pink))",
+                      WebkitBackgroundClip: "text",
+                      WebkitTextFillColor: "transparent",
+                      backgroundClip: "text"
+                    }}
+                  >
+                    RİSK
+                  </span>
                 </h1>
                 <p style={{
                   fontSize: 18,
                   color: "#94a3b8",
                   marginBottom: 40,
-                  lineHeight: 1.6
+                  lineHeight: 1.6,
+                  letterSpacing: "0.5px"
                 }}>
-                  Çok kriterli karar verme yöntemleri ile risk analizinizi güçlendirin.
-                  RPN, TOPSIS, AHP ve PF-VIKOR yöntemlerini tek platformda kullanın.
+                  Çok Kriterli Karar Verme Yöntemleri ile Risk Analizi
                 </p>
                 <div style={{ display: "flex", gap: 16, justifyContent: "center" }}>
                   <button
@@ -619,45 +714,18 @@ export default function Home() {
                   >
                     Analiz Başlat
                   </button>
-                  <button
-                    onClick={() => {
-                      setShowHero(false);
-                    }}
-                    style={{
-                      padding: "16px 40px",
-                      fontSize: 16,
-                      fontWeight: 800,
-                      background: "transparent",
-                      color: "#f8fafc",
-                      border: "2px solid rgba(255,255,255,0.2)",
-                      borderRadius: 12,
-                      cursor: "pointer",
-                      transition: "all 0.3s ease",
-                    }}
-                    onMouseOver={(e) => {
-                      e.currentTarget.style.background = "rgba(255,255,255,0.05)";
-                      e.currentTarget.style.borderColor = "rgba(255,255,255,0.3)";
-                    }}
-                    onMouseOut={(e) => {
-                      e.currentTarget.style.background = "transparent";
-                      e.currentTarget.style.borderColor = "rgba(255,255,255,0.2)";
-                    }}
-                  >
-                    Kayıtları Görüntüle
-                  </button>
                 </div>
               </motion.div>
             </div>
           </motion.div>
-        )}
-      </AnimatePresence>
+      )}
 
-      {/* Main Content */}
+      {/* MAIN ANALYSIS CONTENT - Only show after user clicks "Analyze" button (when neither animation nor hero active) */}
+      {!showAnimation && !showHero && (
       <div style={{ 
         padding: "60px 40px",
         maxWidth: 1600, 
-        margin: "0 auto",
-        marginTop: showHero ? 0 : 120
+        margin: "0 auto"
       }}>
 
         {/* Global Search */}
@@ -1012,6 +1080,35 @@ export default function Home() {
                           );
                           setAdvancedPFVIKOR({ ...advancedPFVIKOR, expert_evaluations: newExp });
                         }}
+                        riskAnalysisId={currentAnalysisId}
+                        onViewDetail={(id) => {
+                          // Detay açılacak analiz'i set et
+                          loadDetail(id);
+                          setSingleSelectedId(id);
+                        }}
+                        onExpertSubmit={async (experts) => {
+                          // Eğer daha önce bir analiz kaydetmişse, verileri direkt gönder
+                          // Ancak henüz kaydetmediyse hata ver
+                          if (
+                            method === "PF_VIKOR" &&
+                            advancedPFVIKOR.expert_evaluations.length > 0
+                          ) {
+                            try {
+                              // Henüz bir analiz yoksa, verileri anında gönderemeyiz
+                              // Kullanıcı önce "ANALİZİ KAYDET VE ÇALIŞTIR"a basmalı
+                              // Ama şu an state'e kaydettik
+                              setAdvancedPFVIKOR({
+                                ...advancedPFVIKOR,
+                                expert_evaluations: experts,
+                              });
+                              console.log("✓ Uzman görüşleri başarıyla kaydedildi:", experts);
+                            } catch (err) {
+                              console.error("Expert submit error:", err);
+                              throw err;
+                            }
+                          }
+                          return Promise.resolve();
+                        }}
                       />
                     )}
                   </div>
@@ -1078,7 +1175,7 @@ export default function Home() {
 
         {/* Detail & Compare Panels */}
         <AnimatePresence>
-          {detailData && !showCompare && (
+          {detailData && (
             <motion.div
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
@@ -1104,20 +1201,21 @@ export default function Home() {
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
 
-      {selectedIds.size > 0 && (
-        <ActionBar
-          selectedCount={selectedIds.size}
-          onCompare={handleCompare}
-          onComputeBatch={handleComputeBatch}
-          onClear={() => {
-            setSelectedIds(new Set());
-            setShowCompare(false);
-            setCompareItems([]);
-          }}
-          isBatchLoading={isBatchLoading}
-        />
+        {selectedIds.size > 0 && (
+          <ActionBar
+            selectedCount={selectedIds.size}
+            onCompare={handleCompare}
+            onComputeBatch={handleComputeBatch}
+            onClear={() => {
+              setSelectedIds(new Set());
+              setShowCompare(false);
+              setCompareItems([]);
+            }}
+            isBatchLoading={isBatchLoading}
+          />
+        )}
+      </div>
       )}
     </div>
   );
